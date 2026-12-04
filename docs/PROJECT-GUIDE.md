@@ -351,7 +351,7 @@ Updating the code on the Nano (it's offline, so files are pushed over the cable)
 
 | File | Job |
 |---|---|
-| `main.py` | Starts everything and wires the services together |
+| `main.py` | Starts everything and wires the services together; also serves the built dashboard (`frontend/dist`) so the app is one server on port 8000 |
 | `config.py` | All settings (`COGNIBUD_*` environment variables / `backend/.env`) |
 | `models.py` | Database tables: sessions, engagement buckets, alerts, settings, documents, Ask history, quizzes |
 | `storage.py` | Checks the Data partition is mounted, writable and marked |
@@ -486,6 +486,7 @@ The sidebar always shows whether **camera monitoring is on**.
 - The Jetson API requires a **secret token** (in `backend/.env` and on the Nano; never printed or committed).
 - No passwords, IPs or machine paths in the code. Everything is configured via `COGNIBUD_*` settings.
 - Your files stay on the Data partition. Deleting a file in the app removes it and its search entries.
+- The **public GitHub repo** has only code and docs. `backend/.env` (token), the database, logs, your uploads, the models and the session notes are excluded by `.gitignore`. Commits use your GitHub no-reply email.
 
 ---
 
@@ -529,7 +530,7 @@ cognibud/
 │       └── api/          REST endpoints (/v1/...)
 ├── backend/            Laptop backend (FastAPI)
 │   ├── app/            (see section 6.2)
-│   ├── tests/          45 automated tests
+│   ├── tests/          47 automated tests
 │   ├── .env            private settings (not shared)
 │   └── .env.example    every setting explained
 ├── frontend/           React dashboard
@@ -553,7 +554,7 @@ cognibud/
     ├── roadmap.md          phase status, test results, design notes
     ├── hardware.md         hardware findings
     ├── setup-laptop.md, setup-jetson.md   installation
-    └── session-context.md  hand-over notes for a new Claude session
+    └── session-context.md  hand-over notes for a new Claude session (kept on this laptop only, not on GitHub)
 ```
 
 ---
@@ -561,7 +562,7 @@ cognibud/
 ## 10. Testing
 
 ```
-# backend (45 tests: foundation, storage, sessions, alerts, RAG, quiz, voice)
+# backend (47 tests: foundation, storage, sessions, alerts, RAG, quiz, voice, dashboard serving)
 backend/.venv/bin/python -m pytest -q backend/tests
 
 # vision (40 tests: scoring maths, head pose, eyes, blinks, phone rules, API)
