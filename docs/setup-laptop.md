@@ -47,6 +47,10 @@ The defaults work for local development with the mock vision service.
 
 ## 4. Run
 
+**Quickest path on a new computer:** `scripts/install.sh` does sections 1–3 and the model
+downloads for you, then `scripts/cognibud.sh start` runs the app on http://127.0.0.1:8000 (see
+`docs/PROJECT-GUIDE.md`, section 2). The commands below are the manual / development route.
+
 ```bash
 scripts/dev.sh                 # mock vision + backend + frontend (finds uv/node in ~/.local/opt even if not on PATH)
 SKIP_VISION=1 scripts/dev.sh   # without the vision service (shows "offline")
