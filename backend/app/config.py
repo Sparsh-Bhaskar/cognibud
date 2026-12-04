@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     vision_timeout_seconds: float = 2.0
     vision_max_backoff_seconds: float = 10.0
 
+    # --- dashboard ----------------------------------------------------------------
+    # The built dashboard (``npm run build``). When it exists the backend serves it, so the
+    # app runs as one server on one port (scripts/cognibud.sh). Dev mode uses Vite instead.
+    dashboard_dir: Path = REPO_ROOT / "frontend" / "dist"
+
     # --- notifications ------------------------------------------------------------
     desktop_notifications: bool = True  # allow notify-send (also switchable in the app settings)
 
