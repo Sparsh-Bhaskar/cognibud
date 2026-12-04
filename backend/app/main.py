@@ -5,11 +5,15 @@ from __future__ import annotations
 import logging
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__
 from app.api import documents, quiz, sessions, system, vision, voice
@@ -32,6 +36,33 @@ def _model_path(settings: Settings, name: str):
 
     p = Path(name).expanduser()
     return p if p.is_absolute() else settings.paths.models / p
+
+
+def mount_dashboard(app: FastAPI, dist: Path) -> bool:
+    """Serve the built dashboard (``frontend/dist``) at ``/``: static files, and ``index.html`` for
+    any other page path (``/study``, ``/quiz`` …) so the browser's own routing works on reload.
+
+    It is a *fallback* for "not found" on GET, not a route, so every real route wins, including ones
+    added later, and ``/api/…`` paths keep their JSON 404. Does nothing if the dashboard isn't built."""
+    index = dist / "index.html"
+    if not index.is_file():
+        return False
+    root = dist.resolve()
+
+    @app.exception_handler(StarletteHTTPException)
+    async def dashboard_fallback(request: Request, exc: StarletteHTTPException):
+        path = request.url.path.lstrip("/")
+        if exc.status_code != 404 or request.method not in ("GET", "HEAD") or path == "api" or path.startswith("api/"):
+            return await http_exception_handler(request, exc)
+        f = (root / path).resolve()
+        if path and f.is_file() and f.is_relative_to(root):
+            # build files have content hashes in their names, so they can be cached for long
+            cache = "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
+            return FileResponse(f, headers={"Cache-Control": cache})
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+    log.info("serving the dashboard from %s", root)
+    return True
 
 
 def build_llm(settings: Settings) -> LocalLLM:
@@ -158,6 +189,7 @@ def create_app(
     app.include_router(documents.router)
     app.include_router(quiz.router)
     app.include_router(voice.router)
+    mount_dashboard(app, settings.dashboard_dir)
     return app
 
 
