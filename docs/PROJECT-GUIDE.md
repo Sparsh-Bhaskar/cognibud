@@ -75,31 +75,66 @@ It has two halves:
 
 ### Start everything
 
+**Easiest: plug in the Jetson.** Auto-start is on (`scripts/cognibud.sh autostart on`), so when the
+Jetson finishes booting (about 1 minute) Cognibud starts by itself, a notification says
+"Jetson connected", and the dashboard opens in your browser. Unplugging it shows "Jetson disconnected";
+Study, Quiz and Voice keep working, and camera monitoring pauses.
+
+**By hand** (or click **Cognibud** in the app menu, which does the same):
+
 ```
 cd ~/projects/cognibud
-bash scripts/dev.sh
+scripts/cognibud.sh start
 ```
 
-When you see `✓ Cognibud is running`, open:
+It runs in the background (closing the terminal doesn't stop it) and opens:
 
 | What | Link |
 |---|---|
-| **Dashboard (the app)** | http://127.0.0.1:5173 |
-| Study Assistant | http://127.0.0.1:5173/study |
-| Quiz | http://127.0.0.1:5173/quiz |
-| Attention (camera, calibration) | http://127.0.0.1:5173/attention |
-| Productivity (history) | http://127.0.0.1:5173/productivity |
-| Settings | http://127.0.0.1:5173/settings |
+| **Dashboard (the app)** | http://127.0.0.1:8000 |
+| Study Assistant | http://127.0.0.1:8000/study |
+| Quiz | http://127.0.0.1:8000/quiz |
+| Attention (camera, calibration) | http://127.0.0.1:8000/attention |
+| Productivity (history) | http://127.0.0.1:8000/productivity |
+| Settings | http://127.0.0.1:8000/settings |
 | Backend API explorer | http://127.0.0.1:8000/docs |
 
-**Stop:** press `Ctrl+C` in that terminal.
+The backend serves the dashboard itself, so everything is one server on one port (fewer processes on a
+hot CPU). If the dashboard's code changed, `start` rebuilds it first (about 30 s).
 
-If it says a **port is already in use**, Cognibud is already running (just open the links). To force a restart:
+| Command | What it does |
+|---|---|
+| `scripts/cognibud.sh start` | start (if not running) and open the dashboard; `--no-browser` to skip opening it |
+| `scripts/cognibud.sh stop` | stop it, including the AI model servers |
+| `scripts/cognibud.sh restart` | stop + start |
+| `scripts/cognibud.sh status` | is it running, is the Jetson reachable, is auto-start on |
+| `scripts/cognibud.sh logs` | follow the log (`data/logs/cognibud.log`); `Ctrl+C` leaves the log view only |
+| `scripts/cognibud.sh autostart on` / `off` | start automatically when the Jetson is plugged in |
+
+**How auto-start works:** two small *user* services (no sudo) in `~/.config/systemd/user/`:
+`cognibud.service` runs the app; `cognibud-watch.service` checks every 3 seconds whether the Jetson's
+camera service answers, and starts the app when it appears. They start when you log in, so this survives
+reboots. If the Data partition isn't mounted yet, the app mounts it the way the Files app would.
+
+**For development** (live reload while editing code) use `bash scripts/dev.sh` instead: dashboard on
+http://127.0.0.1:5173, `Ctrl+C` stops it. Stop the background app first (`scripts/cognibud.sh stop`),
+since both use port 8000.
+
+### Installing on another computer
+
+On any Linux laptop (x86-64, ~16 GB RAM recommended, ~5 GB free disk), no sudo needed:
 
 ```
-kill $(lsof -t -i :8000 -sTCP:LISTEN) $(lsof -t -i :5173 -sTCP:LISTEN)
-bash scripts/dev.sh
+git clone https://github.com/Sparsh-Bhaskar/cognibud.git
+cd cognibud
+scripts/install.sh                          # or: scripts/install.sh --storage /media/$USER/Data/cognibud
 ```
+
+It installs the tools (uv, Node.js) into `~/.local/opt`, the Python and JavaScript packages, builds the
+dashboard, downloads the AI models (~3.4 GB, listed with sizes and confirmed before downloading, each
+file checked against its checksum), asks for the Jetson's access token (it can copy it from the Jetson
+over SSH; you type the Jetson password, which isn't saved), and sets up the app-menu icon and
+auto-start. Running it again only does what's missing.
 
 ### Quick health check
 
@@ -155,7 +190,7 @@ If the Jetson isn't reachable: check the USB cable, wait a minute after power-on
 ```
 ┌──────────────────────── Laptop (Ubuntu, CPU only) ─────────────────────────┐        ┌──────── Jetson Nano ────────┐
 │                                                                            │        │                             │
-│  Browser (React dashboard, :5173)                                          │        │  Webcam                     │
+│  Browser (React dashboard, :8000)                                          │        │  Webcam                     │
 │      │  /api/... (HTTP + WebSocket + streamed answers)                     │        │    │                        │
 │      ▼                                                                     │  USB   │    ▼                        │
 │  Backend (FastAPI, :8000) ──────── polls every second ─────────────────────┼───────▶│  Vision service (:8100)     │
@@ -471,6 +506,8 @@ All laptop settings live in **`backend/.env`** (private, not shared). Every opti
 | `COGNIBUD_RAG_MIN_SIMILARITY` | Off-topic cut-off | 0.5 |
 | `COGNIBUD_STT_MODEL` / `COGNIBUD_TTS_VOICE` | Voice models | base.en / lessac-medium |
 | `COGNIBUD_DESKTOP_NOTIFICATIONS` | Ubuntu notifications | true |
+| `COGNIBUD_PORT` | Port of the app (used by `scripts/cognibud.sh`) | 8000 |
+| `COGNIBUD_DASHBOARD_DIR` | Built dashboard the backend serves | `frontend/dist` |
 
 Pomodoro and alert settings are changed in the app (**Settings** page) and saved in the database.
 Jetson settings (camera, API token) are in `/mnt/jetson_data/cognibud/vision.env` on the Nano (private, chmod 600). Detection thresholds have defaults in `contracts/cognibud_contracts/vision.py` (`VisionConfig`). See `docs/setup-jetson.md`.
@@ -501,7 +538,9 @@ cognibud/
 │       ├── components/   layout, charts, Markdown renderer, voice recorder/speaker
 │       └── api/          backend client + types
 ├── scripts/
-│   ├── dev.sh              start everything
+│   ├── cognibud.sh         start/stop/status/auto-start (the normal way to run it)
+│   ├── install.sh          set up on a new computer
+│   ├── dev.sh              development mode with live reload
 │   ├── init-storage.sh     prepare the Data partition folder
 │   ├── jetson-deploy.sh    package and install the vision service on the Nano
 │   ├── record-engagement.py, replay-test.py   record/replay attention data for tuning
@@ -559,7 +598,10 @@ cd frontend && npx tsc -b && npx vite build
 
 | Problem | What to do |
 |---|---|
-| "port is already in use" when starting | Cognibud is already running; open the links. Or stop it (section 2) and start again. |
+| "port 8000 is already used by another program" | Usually the dev stack (`scripts/dev.sh`) is running. Stop it (`Ctrl+C` in its terminal), then `scripts/cognibud.sh start`. |
+| `start` says "did not start" | It prints the last log lines; the full log is `data/logs/cognibud.log` (`scripts/cognibud.sh logs`). |
+| Plugging in the Jetson does nothing | `scripts/cognibud.sh status`: auto-start must be **on**, and the Jetson reachable (it needs ~1 min to boot). `systemctl --user status cognibud-watch` shows the watcher. |
+| Dashboard looks out of date after a code change | `scripts/cognibud.sh restart` (it rebuilds the dashboard when its source changed). Then reload the page. |
 | Vision shows **offline** | `ping 192.168.55.1`. Check the USB cable and that the Nano is on (wait ~1 min after boot). Then `ssh nvidia@192.168.55.1 sudo systemctl restart cognibud-vision`. |
 | Camera won't start / "camera closed" | Normal when idle; it opens on Start (~3 s). If it fails: replug the webcam into the Nano, restart the service. |
 | Attention looks wrong | Redo **calibration** on the Attention page (all 3 steps, good lighting, face the camera). |
@@ -582,7 +624,8 @@ cd frontend && npx tsc -b && npx vite build
 - The laptop CPU **overheats**, so AI answers take ~25 s. A working GPU driver would make them much faster (deliberately not touched).
 - **Scanned PDFs** aren't supported (no OCR).
 - **Voice** is not yet confirmed with a real microphone.
-- There's no git version control on the laptop yet (git isn't installed).
+- **Auto-start** is tested with the Jetson already connected at login; unplugging and replugging it by hand is still to be confirmed.
+- `scripts/install.sh` supports **Linux x86-64** only (not Windows/macOS).
 
 ---
 
@@ -598,7 +641,7 @@ cd frontend && npx tsc -b && npx vite build
 | 5 | Quiz | **Done** (confirmed with your own PDF) |
 | 6 | Voice | Partial: built and simulated-mic tested; real-mic test pending |
 | 7 | Stats + polish (more charts, settings for both devices) | Not started |
-| 8 | Hardening + demo (benchmarks, backup network, final demo script) | Not started |
+| 8 | Hardening + demo | Partial: one-command start (`scripts/cognibud.sh`), auto-start on Jetson plug-in, installer for a new computer (`scripts/install.sh`), code on GitHub |
 
 Detailed results and design notes for each phase: `docs/roadmap.md`.
 
