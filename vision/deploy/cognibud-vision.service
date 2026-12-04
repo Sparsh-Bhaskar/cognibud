@@ -1,0 +1,22 @@
+[Unit]
+Description=Cognibud vision service (camera attention monitoring)
+# The install lives on the microSD card.
+RequiresMountsFor=/mnt/jetson_data
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=nvidia
+Group=nvidia
+SupplementaryGroups=video
+ExecStart=/mnt/jetson_data/cognibud/run-vision.sh
+# The USB link address (192.168.55.1) may appear a few seconds after boot:
+# keep retrying instead of giving up.
+Restart=always
+RestartSec=5
+# The camera is only opened while monitoring is active, so idle cost is small.
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
